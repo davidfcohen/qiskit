@@ -13,6 +13,7 @@
 //! Bindings for the `qiskit.program` Python package.
 
 mod data_tree;
+mod tensor;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -22,20 +23,22 @@ pub use data_tree::PyDataTree;
 /// Return `error` and everything that caused it, as one message.
 ///
 /// Nothing sets a Python exception's cause here, so each source is appended to the message instead.
-fn chain(error: &dyn std::error::Error) -> String {
+fn compose_error(error: &dyn std::error::Error) -> String {
+    use std::fmt::Write;
+
     let mut message = error.to_string();
-    let mut source = error.source();
-    while let Some(error) = source {
-        message.push_str(": ");
-        message.push_str(&error.to_string());
-        source = error.source();
+
+    let next = error;
+    while let Some(error) = next.source() {
+        write!(message, ": {error}").expect("should allocate");
     }
+
     message
 }
 
 /// `error` as a `ValueError`.
 fn value_error(error: &dyn std::error::Error) -> PyErr {
-    PyValueError::new_err(chain(error))
+    PyValueError::new_err(compose_error(error))
 }
 
 /// The `qiskit._accelerate.program` submodule, which `qiskit.program` re-exports.
