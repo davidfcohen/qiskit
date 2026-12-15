@@ -10,19 +10,16 @@
 // copyright notice, and modified files need to carry a notice indicating
 // that they have been altered from the originals.
 
-//! Bindings for the `qiskit.program` Python package.
-
 mod data_tree;
 mod error;
 mod tensor;
 
 use pyo3::prelude::*;
 
-pub use data_tree::PyDataTree;
-
-/// The `qiskit._accelerate.program` submodule, which `qiskit.program` re-exports.
 #[pymodule(submodule, module = "qiskit._accelerate")]
 pub mod program {
     #[pymodule_export]
-    use super::PyDataTree;
+    use super::data_tree::PyDataTree;
+    #[pymodule_export]
+    use super::tensor::{PyBound, PyDType, PyTensorType};
 }

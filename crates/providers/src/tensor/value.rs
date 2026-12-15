@@ -280,7 +280,7 @@ impl Tensor {
     ///
     /// Panics if either dtype is a [`DType::Key`] or a [`DType::Pauli`], which do not support
     /// arithmetic and have opaque value types.
-    pub fn cast(self, target: DType) -> Tensor {
+    pub fn cast(&self, target: DType) -> Tensor {
         let opaque = |dtype| matches!(dtype, DType::Key(_) | DType::Pauli);
         assert!(
             !opaque(self.dtype()) && !opaque(target),
@@ -288,7 +288,7 @@ impl Tensor {
             self.dtype()
         );
         if self.dtype() == target {
-            return self;
+            return self.clone();
         }
         match &self {
             Tensor::Key(_) | Tensor::Pauli(_) => unreachable!("an opaque dtype is refused above"),

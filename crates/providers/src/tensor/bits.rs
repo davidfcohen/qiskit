@@ -69,7 +69,7 @@ fn final_byte_mask(num_bits: usize) -> Option<u8> {
 /// `num_bits` are padding, and are zero. Rows follow one another in row-major order of the
 /// leading axes, each starting on a byte boundary. A zero-dimensional tensor is one row of one
 /// bit.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct BitTensor {
     data: ArcArrayD<u8>,
     /// Store the entire logical shape so that `shape()` is not an allocation.

@@ -1,17 +1,20 @@
-use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
+use std::sync::Arc;
 
-use crate::tensor::{DType, Dim, PrngKind, TensorType, promotion};
+use pyo3::{exceptions::PyValueError, ffi::PyObject, prelude::*, types::PyNone};
+
+use crate::tensor::{DType, Dim, PrngKind, Tensor, TensorType, promotion};
 
 #[pyclass(
     frozen,
     from_py_object,
     eq,
     eq_int,
-    name = "TensorType",
+    hash,
+    name = "DType",
     rename_all = "SCREAMING_SNAKE_CASE"
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PyTensorType {
+pub enum PyDType {
     Complex64,
     Complex128,
     Float32,
@@ -25,11 +28,11 @@ pub enum PyTensorType {
     IntU32,
     IntU32x4,
     IntU64,
-    Bool,
+    Bit,
     Pauli,
 }
 
-impl From<DType> for PyTensorType {
+impl From<DType> for PyDType {
     fn from(value: DType) -> Self {
         match value {
             DType::C128 => Self::Complex128,
@@ -44,7 +47,7 @@ impl From<DType> for PyTensorType {
             DType::U32 => Self::IntU32,
             DType::U16 => Self::IntU16,
             DType::U8 => Self::IntU8,
-            DType::Bit => Self::Bool,
+            DType::Bit => Self::Bit,
             DType::Key(kind) => match kind {
                 PrngKind::Philox4x32 => Self::IntU32x4,
             },
@@ -53,51 +56,51 @@ impl From<DType> for PyTensorType {
     }
 }
 
-impl From<PyTensorType> for DType {
-    fn from(value: PyTensorType) -> Self {
+impl From<PyDType> for DType {
+    fn from(value: PyDType) -> Self {
         match value {
-            PyTensorType::Complex64 => Self::C64,
-            PyTensorType::Complex128 => Self::C128,
-            PyTensorType::Float32 => Self::F32,
-            PyTensorType::Float64 => Self::F64,
-            PyTensorType::Int8 => Self::I8,
-            PyTensorType::Int16 => Self::I16,
-            PyTensorType::Int32 => Self::I32,
-            PyTensorType::Int64 => Self::I64,
-            PyTensorType::IntU8 => Self::U8,
-            PyTensorType::IntU16 => Self::U16,
-            PyTensorType::IntU32 => Self::U32,
-            PyTensorType::IntU32x4 => Self::Key(PrngKind::Philox4x32),
-            PyTensorType::IntU64 => Self::U64,
-            PyTensorType::Bool => Self::Bit,
-            PyTensorType::Pauli => Self::Pauli,
+            PyDType::Complex64 => Self::C64,
+            PyDType::Complex128 => Self::C128,
+            PyDType::Float32 => Self::F32,
+            PyDType::Float64 => Self::F64,
+            PyDType::Int8 => Self::I8,
+            PyDType::Int16 => Self::I16,
+            PyDType::Int32 => Self::I32,
+            PyDType::Int64 => Self::I64,
+            PyDType::IntU8 => Self::U8,
+            PyDType::IntU16 => Self::U16,
+            PyDType::IntU32 => Self::U32,
+            PyDType::IntU32x4 => Self::Key(PrngKind::Philox4x32),
+            PyDType::IntU64 => Self::U64,
+            PyDType::Bit => Self::Bit,
+            PyDType::Pauli => Self::Pauli,
         }
     }
 }
 
 #[pymethods]
-impl PyTensorType {
-    pub fn promote(&self, target: PyTensorType) -> PyResult<PyTensorType> {
-        let lhs = (*self).into();
-        let rhs = target.into();
+impl PyDType {
+    pub fn promote(&self, target: PyDType) -> PyResult<PyDType> {
+        let a = (*self).into();
+        let b = target.into();
 
-        promotion(lhs, rhs).map(PyTensorType::from).ok_or_else(|| {
-            let rhs = self.__pyo3__repr__();
-            let lhs = self.__pyo3__repr__();
-            let message = format!("tensor promotion {rhs} as {lhs} not possible");
+        promotion(a, b).map(PyDType::from).ok_or_else(|| {
+            let a = self.__pyo3__repr__();
+            let b = self.__pyo3__repr__();
+            let message = format!("promotion invalid for {a} and {b}");
             PyValueError::new_err(message)
         })
     }
 }
 
-#[pyclass(frozen, eq, hash, name = "TensorConfig")]
+#[pyclass(frozen, eq, hash, name = "TensorType")]
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct PyTensorConfig(TensorType);
+pub struct PyTensorType(TensorType);
 
 #[pymethods]
-impl PyTensorConfig {
+impl PyTensorType {
     #[new]
-    pub fn new(r#type: PyTensorType, shape: PyShape) -> Self {
+    pub fn new(r#type: PyDType, shape: PyShape) -> Self {
         Self(TensorType {
             dtype: r#type.into(),
             shape: shape.to_dim_vec(),
@@ -105,28 +108,28 @@ impl PyTensorConfig {
     }
 
     #[getter]
-    pub fn r#type(&self) -> PyTensorType {
+    pub fn r#type(&self) -> PyDType {
         self.0.dtype.into()
     }
 
     #[getter]
-    fn shape<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
-        PyTuple::new(py, self.0.shape.iter().map(PyDim::new))
+    pub fn shape(&self) -> Vec<PyDim> {
+        self.0.shape.iter().map(PyDim::new).collect()
     }
 }
 
 #[derive(Debug, Clone, FromPyObject)]
 pub enum PyShape {
-    #[pyo3(transparent, annotation = "int | Bound")]
-    Int(PyDim),
-    #[pyo3(transparent, annotation = "Sequence[int | Bound]")]
+    #[pyo3(annotation = "int | Bound")]
+    Scalar(PyDim),
+    #[pyo3(annotation = "Sequence[int | Bound]")]
     Sequence(Vec<PyDim>),
 }
 
 impl PyShape {
     fn to_dim_vec(&self) -> Vec<Dim> {
         match self {
-            PyShape::Int(dim) => vec![dim.to_dim()],
+            PyShape::Scalar(dim) => vec![dim.to_dim()],
             PyShape::Sequence(dims) => dims.iter().map(PyDim::to_dim).collect(),
         }
     }
@@ -161,4 +164,72 @@ impl PyDim {
 pub struct PyBound {
     #[pyo3(get)]
     max: usize,
+}
+
+#[pyclass(frozen, eq, name = "Tensor")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyTensor(Arc<Tensor>);
+
+#[pymethods]
+impl PyTensor {
+    pub fn dtype(&self) -> PyDType {
+        self.0.dtype().into()
+    }
+
+    pub fn shape(&self) -> &[usize] {
+        self.0.shape()
+    }
+
+    pub fn pow(&self, other: &PyTensor) -> PyResult<Self> {
+        let tensor = self.0.pow(&other.0)?;
+        Ok(Self(Arc::new(tensor)))
+    }
+
+    pub fn broadcast(&self, shape: Vec<usize>) -> PyResult<Self> {
+        let tensor = self.0.broadcast_to(&shape)?;
+        Ok(Self(Arc::new(tensor)))
+    }
+
+    pub fn cast(&self, target: PyDType) -> PyResult<Self> {
+        const INVALID: &[PyDType] = &[PyDType::Pauli, PyDType::IntU32x4];
+
+        let a = self.dtype();
+        let b = target;
+
+        if INVALID.contains(&a) || INVALID.contains(&b) {
+            let a = a.__pyo3__repr__();
+            let b = b.__pyo3__repr__();
+            let message = format!("cast invalid for {a} as {b}");
+            Err(PyValueError::new_err(message))
+        } else {
+            let tensor = self.0.cast(target.into());
+            Ok(Self(Arc::new(tensor)))
+        }
+    }
+
+    pub fn __getitem__<'py>(&self, py: Python<'py>, i: isize) -> PyResult<Bound<'py, PyAny>> {
+        todo!()
+    }
+
+    pub fn __iter__(&self) -> PyResult<PyTensorIter> {
+        todo!()
+    }
+}
+
+#[pyclass(name = "TensorIter")]
+#[derive(Debug, Clone)]
+pub struct PyTensorIter {
+    tensor: Arc<Tensor>,
+    i: usize,
+}
+
+#[pymethods]
+impl PyTensorIter {
+    pub fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    pub fn __next__<'py>(&mut self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
+        todo!()
+    }
 }
