@@ -1,16 +1,6 @@
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 
-use crate::{
-    python::compose_error,
-    tensor::{DType, Dim, PrngKind, TensorError, TensorType, promotion},
-};
-
-impl From<TensorError> for PyErr {
-    fn from(error: TensorError) -> Self {
-        let message = compose_error(&error);
-        PyValueError::new_err(message)
-    }
-}
+use crate::tensor::{DType, Dim, PrngKind, TensorType, promotion};
 
 #[pyclass(
     frozen,

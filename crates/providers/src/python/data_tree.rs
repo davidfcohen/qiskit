@@ -21,7 +21,6 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyIterator, PyList, PyString, PyTuple};
 
 use crate::data_tree::DataTree;
-use crate::python::value_error;
 
 /// A data tree whose leaves are arbitrary Python objects.
 pub(super) type ObjectTree = DataTree<Py<PyAny>>;
@@ -401,8 +400,7 @@ fn parse(object: &Bound<'_, PyAny>) -> PyResult<ObjectTree> {
         }
         let mut tree = DataTree::with_capacity(fields.len());
         for (field, item) in fields.iter().zip(tuple.iter()) {
-            tree.insert_branch(field, parse(&item)?)
-                .map_err(|err| value_error(&err))?;
+            tree.insert_branch(field, parse(&item)?)?;
         }
         return Ok(tree);
     }
@@ -422,8 +420,7 @@ fn parse(object: &Bound<'_, PyAny>) -> PyResult<ObjectTree> {
                     key.get_type().name()?
                 )));
             };
-            tree.insert_branch(key.to_str()?, parse(&value)?)
-                .map_err(|err| value_error(&err))?;
+            tree.insert_branch(key.to_str()?, parse(&value)?)?;
         }
         return Ok(tree);
     }
