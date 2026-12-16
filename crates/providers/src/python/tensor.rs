@@ -1,6 +1,10 @@
-use std::sync::Arc;
-
-use pyo3::{exceptions::PyValueError, ffi::PyObject, prelude::*, types::PyNone};
+use ndarray::{ArcArrayD, Axis};
+use numpy::Complex32;
+use pyo3::{
+    IntoPyObjectExt,
+    exceptions::{PyIndexError, PyTypeError, PyValueError},
+    prelude::*,
+};
 
 use crate::tensor::{DType, Dim, PrngKind, Tensor, TensorType, promotion};
 
@@ -137,9 +141,9 @@ impl PyShape {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, FromPyObject, IntoPyObject)]
 pub enum PyDim {
-    #[pyo3(transparent, annotation = "int")]
+    #[pyo3(annotation = "int")]
     Fixed(usize),
-    #[pyo3(transparent, annotation = "Bound")]
+    #[pyo3(annotation = "Bound")]
     Bound(PyBound),
 }
 
@@ -168,7 +172,7 @@ pub struct PyBound {
 
 #[pyclass(frozen, eq, name = "Tensor")]
 #[derive(Debug, Clone, PartialEq)]
-pub struct PyTensor(Arc<Tensor>);
+pub struct PyTensor(Tensor);
 
 #[pymethods]
 impl PyTensor {
@@ -182,12 +186,12 @@ impl PyTensor {
 
     pub fn pow(&self, other: &PyTensor) -> PyResult<Self> {
         let tensor = self.0.pow(&other.0)?;
-        Ok(Self(Arc::new(tensor)))
+        Ok(Self(tensor))
     }
 
     pub fn broadcast(&self, shape: Vec<usize>) -> PyResult<Self> {
         let tensor = self.0.broadcast_to(&shape)?;
-        Ok(Self(Arc::new(tensor)))
+        Ok(Self(tensor))
     }
 
     pub fn cast(&self, target: PyDType) -> PyResult<Self> {
@@ -203,12 +207,28 @@ impl PyTensor {
             Err(PyValueError::new_err(message))
         } else {
             let tensor = self.0.cast(target.into());
-            Ok(Self(Arc::new(tensor)))
+            Ok(Self(tensor))
         }
     }
 
     pub fn __getitem__<'py>(&self, py: Python<'py>, i: isize) -> PyResult<Bound<'py, PyAny>> {
-        todo!()
+        match &self.0 {
+            Tensor::C64(tensor) => get_outer_item(py, tensor, i),
+            Tensor::C128(tensor) => get_outer_item(py, tensor, i),
+            Tensor::F32(tensor) => get_outer_item(py, tensor, i),
+            Tensor::F64(tensor) => get_outer_item(py, tensor, i),
+            Tensor::I8(tensor) => get_outer_item(py, tensor, i),
+            Tensor::I16(tensor) => get_outer_item(py, tensor, i),
+            Tensor::I32(tensor) => get_outer_item(py, tensor, i),
+            Tensor::I64(tensor) => get_outer_item(py, tensor, i),
+            Tensor::U8(tensor) => get_outer_item(py, tensor, i),
+            Tensor::U16(tensor) => get_outer_item(py, tensor, i),
+            Tensor::U32(tensor) => get_outer_item(py, tensor, i),
+            Tensor::U64(tensor) => get_outer_item(py, tensor, i),
+            Tensor::Bit(tensor) => todo!(),
+            Tensor::Key(tensor) => todo!(),
+            Tensor::Pauli(tensor) => todo!(),
+        }
     }
 
     pub fn __iter__(&self) -> PyResult<PyTensorIter> {
@@ -216,10 +236,61 @@ impl PyTensor {
     }
 }
 
+fn get_outer_item<'py, T>(
+    py: Python<'py>,
+    tensor: &ArcArrayD<T>,
+    i: isize,
+) -> PyResult<Bound<'py, PyAny>>
+where
+    T: Clone + IntoPyObject<'py>,
+    ArcArrayD<T>: Into<Tensor>,
+{
+    let i = get_outer_index(tensor, i)?;
+
+    match tensor.ndim() {
+        0 => unreachable!(),
+        1 => {
+            let scalar = tensor
+                .get(i)
+                .expect("already checked bounds")
+                .clone()
+                .into_bound_py_any(py)?;
+
+            Ok(scalar)
+        }
+        2.. => {
+            let mut inner = tensor.clone();
+            inner.index_axis_inplace(Axis(0), i);
+
+            let tensor = PyTensor(inner.into()).into_bound_py_any(py)?;
+            Ok(tensor)
+        }
+    }
+}
+
+fn get_outer_index<T>(tensor: &ArcArrayD<T>, i: isize) -> PyResult<usize> {
+    let len = get_outer_len(tensor)?;
+    usize::try_from(i)
+        .map_or(len.checked_sub(i.unsigned_abs()), Some)
+        .filter(|i| *i < len)
+        .ok_or_else(|| {
+            let message = format!("index {i} out of bounds");
+            PyIndexError::new_err(message)
+        })
+}
+
+fn get_outer_len<T>(tensor: &ArcArrayD<T>) -> PyResult<usize> {
+    tensor
+        .shape()
+        .first()
+        .copied()
+        .ok_or_else(|| PyTypeError::new_err("tensor has 0 dimensions"))
+}
+
 #[pyclass(name = "TensorIter")]
 #[derive(Debug, Clone)]
 pub struct PyTensorIter {
-    tensor: Arc<Tensor>,
+    tensor: Tensor,
     i: usize,
 }
 
