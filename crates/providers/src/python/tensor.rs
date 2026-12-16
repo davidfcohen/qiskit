@@ -248,7 +248,7 @@ where
     let i = get_outer_index(tensor, i)?;
 
     match tensor.ndim() {
-        0 => unreachable!(),
+        0 => unreachable!("already checked 0 dimensions"),
         1 => {
             let scalar = tensor
                 .get(i)
