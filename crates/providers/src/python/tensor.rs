@@ -273,10 +273,7 @@ fn get_outer_index<T>(tensor: &ArcArrayD<T>, i: isize) -> PyResult<usize> {
     usize::try_from(i)
         .map_or(len.checked_sub(i.unsigned_abs()), Some)
         .filter(|i| *i < len)
-        .ok_or_else(|| {
-            let message = format!("index {i} out of bounds");
-            PyIndexError::new_err(message)
-        })
+        .ok_or_else(|| PyIndexError::new_err(format!("index {i} out of bounds")))
 }
 
 fn get_outer_len<T>(tensor: &ArcArrayD<T>) -> PyResult<usize> {
