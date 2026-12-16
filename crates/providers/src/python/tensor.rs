@@ -1,5 +1,4 @@
 use ndarray::{ArcArrayD, Axis};
-use numpy::Complex32;
 use pyo3::{
     IntoPyObjectExt,
     exceptions::{PyIndexError, PyTypeError, PyValueError},
@@ -30,9 +29,9 @@ pub enum PyDType {
     IntU8,
     IntU16,
     IntU32,
-    IntU32x4,
     IntU64,
     Bit,
+    KeyPhilo4x32,
     Pauli,
 }
 
@@ -53,7 +52,7 @@ impl From<DType> for PyDType {
             DType::U8 => Self::IntU8,
             DType::Bit => Self::Bit,
             DType::Key(kind) => match kind {
-                PrngKind::Philox4x32 => Self::IntU32x4,
+                PrngKind::Philox4x32 => Self::KeyPhilo4x32,
             },
             DType::Pauli => Self::Pauli,
         }
@@ -74,9 +73,9 @@ impl From<PyDType> for DType {
             PyDType::IntU8 => Self::U8,
             PyDType::IntU16 => Self::U16,
             PyDType::IntU32 => Self::U32,
-            PyDType::IntU32x4 => Self::Key(PrngKind::Philox4x32),
             PyDType::IntU64 => Self::U64,
             PyDType::Bit => Self::Bit,
+            PyDType::KeyPhilo4x32 => Self::Key(PrngKind::Philox4x32),
             PyDType::Pauli => Self::Pauli,
         }
     }
@@ -195,8 +194,9 @@ impl PyTensor {
     }
 
     pub fn cast(&self, target: PyDType) -> PyResult<Self> {
-        const INVALID: &[PyDType] = &[PyDType::Pauli, PyDType::IntU32x4];
+        use PyDType::*;
 
+        const INVALID: &[PyDType] = &[Pauli, KeyPhilo4x32];
         let a = self.dtype();
         let b = target;
 
