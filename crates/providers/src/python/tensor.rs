@@ -248,54 +248,54 @@ where
     T: Clone + IntoPyObject<'py>,
     ArcArrayD<T>: Into<Tensor>,
 {
-    let i = get_outer_index(tensor, i)?;
-    get_outer_item(py, tensor, i)
-}
+    let len = get_outer_len(tensor).ok_or_else(|| {
+        let message = "tensor has 0 dimensions";
+        PyTypeError::new_err(message)
+    })?;
 
-fn get_outer_item<'py, T>(
-    py: Python<'py>,
-    tensor: &ArcArrayD<T>,
-    i: usize,
-) -> PyResult<Bound<'py, PyAny>>
-where
-    T: Clone + IntoPyObject<'py>,
-    ArcArrayD<T>: Into<Tensor>,
-{
-    match tensor.ndim() {
-        0 => unreachable!("already checked 0 dimensions"),
-        1 => {
-            let scalar = tensor
-                .get(i)
-                .expect("already checked bounds")
-                .clone()
-                .into_bound_py_any(py)?;
+    let i = map_python_index(len, i).ok_or_else(|| {
+        let message = format!("index {i} out of bounds");
+        PyIndexError::new_err(message)
+    })?;
 
-            Ok(scalar)
-        }
-        2.. => {
-            let mut inner = tensor.clone();
-            inner.index_axis_inplace(Axis(0), i);
+    let item = get_outer_item(tensor, i).expect("already checked bounds");
 
-            let tensor = PyTensor(inner.into()).into_bound_py_any(py)?;
-            Ok(tensor)
+    match item {
+        Item::Scalar(scalar) => scalar.into_bound_py_any(py),
+        Item::Tensor(tensor) => {
+            let tensor = PyTensor(tensor.into());
+            tensor.into_bound_py_any(py)
         }
     }
 }
 
-fn get_outer_index<T>(tensor: &ArcArrayD<T>, i: isize) -> PyResult<usize> {
-    let len = get_outer_len(tensor)?;
+fn map_python_index(len: usize, i: isize) -> Option<usize> {
     usize::try_from(i)
         .map_or(len.checked_sub(i.unsigned_abs()), Some)
         .filter(|i| *i < len)
-        .ok_or_else(|| PyIndexError::new_err(format!("index {i} out of bounds")))
 }
 
-fn get_outer_len<T>(tensor: &ArcArrayD<T>) -> PyResult<usize> {
-    tensor
-        .shape()
-        .first()
-        .copied()
-        .ok_or_else(|| PyTypeError::new_err("tensor has 0 dimensions"))
+enum Item<T> {
+    Scalar(T),
+    Tensor(ArcArrayD<T>),
+}
+
+fn get_outer_item<T: Clone>(tensor: &ArcArrayD<T>, i: usize) -> Option<Item<T>> {
+    let in_bounds = || i < get_outer_len(tensor).expect("has 2+ dimensions");
+
+    match tensor.ndim() {
+        1 => tensor.get(i).cloned().map(Item::Scalar),
+        2.. if in_bounds() => {
+            let mut inner = tensor.clone();
+            inner.index_axis_inplace(Axis(0), i);
+            Some(Item::Tensor(inner))
+        }
+        _ => None,
+    }
+}
+
+fn get_outer_len<T>(tensor: &ArcArrayD<T>) -> Option<usize> {
+    tensor.shape().first().copied()
 }
 
 #[pyclass(name = "TensorIter")]
@@ -312,21 +312,21 @@ impl PyTensorIter {
     }
 
     pub fn __next__<'py>(&mut self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
-        let i = self.i;
+        let i = self.i as isize;
 
         match &self.tensor {
-            Tensor::C64(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::C128(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::F32(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::F64(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::I8(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::I16(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::I32(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::I64(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::U8(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::U16(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::U32(tensor) => get_outer_item(py, tensor, i).ok(),
-            Tensor::U64(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::C64(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::C128(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::F32(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::F64(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::I8(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::I16(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::I32(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::I64(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::U8(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::U16(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::U32(tensor) => get_outer_item_py(py, tensor, i).ok(),
+            Tensor::U64(tensor) => get_outer_item_py(py, tensor, i).ok(),
             Tensor::Bit(tensor) => todo!(),
             Tensor::Key(tensor) => todo!(),
             Tensor::Pauli(tensor) => todo!(),
