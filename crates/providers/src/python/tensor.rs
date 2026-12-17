@@ -213,18 +213,18 @@ impl PyTensor {
 
     pub fn __getitem__<'py>(&self, py: Python<'py>, i: isize) -> PyResult<Bound<'py, PyAny>> {
         match &self.0 {
-            Tensor::C64(tensor) => get_outer_item(py, tensor, i),
-            Tensor::C128(tensor) => get_outer_item(py, tensor, i),
-            Tensor::F32(tensor) => get_outer_item(py, tensor, i),
-            Tensor::F64(tensor) => get_outer_item(py, tensor, i),
-            Tensor::I8(tensor) => get_outer_item(py, tensor, i),
-            Tensor::I16(tensor) => get_outer_item(py, tensor, i),
-            Tensor::I32(tensor) => get_outer_item(py, tensor, i),
-            Tensor::I64(tensor) => get_outer_item(py, tensor, i),
-            Tensor::U8(tensor) => get_outer_item(py, tensor, i),
-            Tensor::U16(tensor) => get_outer_item(py, tensor, i),
-            Tensor::U32(tensor) => get_outer_item(py, tensor, i),
-            Tensor::U64(tensor) => get_outer_item(py, tensor, i),
+            Tensor::C64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::C128(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::F32(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::F64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I8(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I16(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I32(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U8(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U16(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U32(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U64(tensor) => get_outer_item_py(py, tensor, i),
             Tensor::Bit(tensor) => todo!(),
             Tensor::Key(tensor) => todo!(),
             Tensor::Pauli(tensor) => todo!(),
@@ -232,11 +232,14 @@ impl PyTensor {
     }
 
     pub fn __iter__(&self) -> PyResult<PyTensorIter> {
-        todo!()
+        Ok(PyTensorIter {
+            tensor: self.0.clone(),
+            i: 0,
+        })
     }
 }
 
-fn get_outer_item<'py, T>(
+fn get_outer_item_py<'py, T>(
     py: Python<'py>,
     tensor: &ArcArrayD<T>,
     i: isize,
@@ -246,7 +249,18 @@ where
     ArcArrayD<T>: Into<Tensor>,
 {
     let i = get_outer_index(tensor, i)?;
+    get_outer_item(py, tensor, i)
+}
 
+fn get_outer_item<'py, T>(
+    py: Python<'py>,
+    tensor: &ArcArrayD<T>,
+    i: usize,
+) -> PyResult<Bound<'py, PyAny>>
+where
+    T: Clone + IntoPyObject<'py>,
+    ArcArrayD<T>: Into<Tensor>,
+{
     match tensor.ndim() {
         0 => unreachable!("already checked 0 dimensions"),
         1 => {
@@ -298,6 +312,24 @@ impl PyTensorIter {
     }
 
     pub fn __next__<'py>(&mut self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
-        todo!()
+        let i = self.i;
+
+        match &self.tensor {
+            Tensor::C64(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::C128(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::F32(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::F64(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::I8(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::I16(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::I32(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::I64(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::U8(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::U16(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::U32(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::U64(tensor) => get_outer_item(py, tensor, i).ok(),
+            Tensor::Bit(tensor) => todo!(),
+            Tensor::Key(tensor) => todo!(),
+            Tensor::Pauli(tensor) => todo!(),
+        }
     }
 }
