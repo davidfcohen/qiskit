@@ -258,7 +258,8 @@ where
         PyIndexError::new_err(message)
     })?;
 
-    // TODO: UPDATE THIS
+    let item = get_outer_item_py(py, tensor, i)?.expect("already checked bounds");
+    Ok(item)
 }
 
 fn map_python_index(len: usize, i: isize) -> Option<usize> {
@@ -267,9 +268,40 @@ fn map_python_index(len: usize, i: isize) -> Option<usize> {
         .filter(|i| *i < len)
 }
 
-enum Item<T> {
-    Scalar(T),
-    Tensor(ArcArrayD<T>),
+#[pyclass(name = "TensorIter")]
+#[derive(Debug, Clone)]
+pub struct PyTensorIter {
+    tensor: Tensor,
+    i: usize,
+}
+
+#[pymethods]
+impl PyTensorIter {
+    pub fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    pub fn __next__<'py>(&mut self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
+        let i = self.i;
+
+        match &self.tensor {
+            Tensor::C64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::C128(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::F32(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::F64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I8(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I16(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I32(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::I64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U8(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U16(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U32(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::U64(tensor) => get_outer_item_py(py, tensor, i),
+            Tensor::Bit(tensor) => todo!(),
+            Tensor::Key(tensor) => todo!(),
+            Tensor::Pauli(tensor) => todo!(),
+        }
+    }
 }
 
 fn get_outer_item_py<'py, T>(
@@ -296,6 +328,11 @@ where
     }
 }
 
+enum Item<T> {
+    Scalar(T),
+    Tensor(ArcArrayD<T>),
+}
+
 fn get_outer_item<T: Clone>(tensor: &ArcArrayD<T>, i: usize) -> Option<Item<T>> {
     let in_bounds = || i < get_outer_len(tensor).expect("has 2+ dimensions");
 
@@ -312,40 +349,4 @@ fn get_outer_item<T: Clone>(tensor: &ArcArrayD<T>, i: usize) -> Option<Item<T>> 
 
 fn get_outer_len<T>(tensor: &ArcArrayD<T>) -> Option<usize> {
     tensor.shape().first().copied()
-}
-
-#[pyclass(name = "TensorIter")]
-#[derive(Debug, Clone)]
-pub struct PyTensorIter {
-    tensor: Tensor,
-    i: usize,
-}
-
-#[pymethods]
-impl PyTensorIter {
-    pub fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
-        slf
-    }
-
-    pub fn __next__<'py>(&mut self, py: Python<'py>) -> Option<Bound<'py, PyAny>> {
-        let i = self.i as isize;
-
-        match &self.tensor {
-            Tensor::C64(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::C128(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::F32(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::F64(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::I8(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::I16(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::I32(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::I64(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::U8(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::U16(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::U32(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::U64(tensor) => get_outer_numeric(py, tensor, i).ok(),
-            Tensor::Bit(tensor) => todo!(),
-            Tensor::Key(tensor) => todo!(),
-            Tensor::Pauli(tensor) => todo!(),
-        }
-    }
 }
