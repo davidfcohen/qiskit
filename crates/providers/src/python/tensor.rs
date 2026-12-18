@@ -380,15 +380,15 @@ where
     ArcArrayD<T>: Into<Tensor>,
 {
     match tensor.ndim() {
-        0 => Ok(None),
         1 => tensor
             .get(i)
             .cloned()
             .map(|scalar| scalar.into_bound_py_any(py))
             .transpose(),
-        2.. => get_outer_axis(tensor, i)
+        2.. => get_axis(tensor, i)
             .map(|tensor| PyTensor(tensor.into()).into_bound_py_any(py))
             .transpose(),
+        _ => Ok(None),
     }
 }
 
@@ -407,14 +407,25 @@ fn get_boolean<'py>(
                 bit.into_bound_py_any(py)
             })
             .transpose(),
-        2.. => get_outer_axis(data, i)
-            .map(|tensor| PyTensor(tensor.into()).into_bound_py_any(py))
+        2.. => get_axis(data, i)
+            .map(|data| {
+                let tensor = BitTensor::from_data(data);
+                PyTensor(Tensor::Bit(tensor)).into_bound_py_any(py)
+            })
             .transpose(),
         _ => Ok(None),
     }
 }
 
-fn get_outer_axis<T>(tensor: &ArcArrayD<T>, i: usize) -> Option<ArcArrayD<T>> {
+fn get_pauli<'py>(
+    py: Python<'py>,
+    tensor: &KeyTensor,
+    i: usize,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    todo!()
+}
+
+fn get_axis<T>(tensor: &ArcArrayD<T>, i: usize) -> Option<ArcArrayD<T>> {
     if i < tensor.shape().first().copied().unwrap_or_default() {
         let mut axis = tensor.clone();
         axis.index_axis_inplace(Axis(0), i);

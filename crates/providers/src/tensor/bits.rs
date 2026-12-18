@@ -101,6 +101,11 @@ impl BitTensor {
         &self.data
     }
 
+    pub fn from_data(data: ArcArrayD<u8>) -> Self {
+        let shape = data.shape().to_vec();
+        Self { data, shape }
+    }
+
     /// Return this tensor's bits in row-major order, one `bool` per element.
     pub fn to_bool_vec(&self) -> Vec<bool> {
         let num_bits = self.num_bits();
