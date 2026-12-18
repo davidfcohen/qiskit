@@ -5,7 +5,9 @@ use pyo3::{
     prelude::*,
 };
 
-use crate::tensor::{DType, Dim, PrngKind, Tensor, TensorType, promotion};
+use crate::tensor::{
+    BitTensor, DType, Dim, KeyTensor, PauliTensor, PrngKind, Tensor, TensorType, promotion,
+};
 
 #[pyclass(
     frozen,
@@ -183,6 +185,10 @@ impl PyTensor {
         self.0.shape()
     }
 
+    pub fn matches(&self, r#type: &PyTensorType) -> bool {
+        self.0.matches(&r#type.0)
+    }
+
     pub fn pow(&self, other: &PyTensor) -> PyResult<Self> {
         let tensor = self.0.pow(&other.0)?;
         Ok(Self(tensor))
@@ -220,18 +226,18 @@ impl PyTensor {
 
     pub fn __getitem__<'py>(&self, py: Python<'py>, i: isize) -> PyResult<Bound<'py, PyAny>> {
         match &self.0 {
-            Tensor::C64(tensor) => get_numeric(py, tensor, i),
-            Tensor::C128(tensor) => get_numeric(py, tensor, i),
-            Tensor::F32(tensor) => get_numeric(py, tensor, i),
-            Tensor::F64(tensor) => get_numeric(py, tensor, i),
-            Tensor::I8(tensor) => get_numeric(py, tensor, i),
-            Tensor::I16(tensor) => get_numeric(py, tensor, i),
-            Tensor::I32(tensor) => get_numeric(py, tensor, i),
-            Tensor::I64(tensor) => get_numeric(py, tensor, i),
-            Tensor::U8(tensor) => get_numeric(py, tensor, i),
-            Tensor::U16(tensor) => get_numeric(py, tensor, i),
-            Tensor::U32(tensor) => get_numeric(py, tensor, i),
-            Tensor::U64(tensor) => get_numeric(py, tensor, i),
+            Tensor::C64(tensor) => get_item(py, tensor, i),
+            Tensor::C128(tensor) => get_item(py, tensor, i),
+            Tensor::F32(tensor) => get_item(py, tensor, i),
+            Tensor::F64(tensor) => get_item(py, tensor, i),
+            Tensor::I8(tensor) => get_item(py, tensor, i),
+            Tensor::I16(tensor) => get_item(py, tensor, i),
+            Tensor::I32(tensor) => get_item(py, tensor, i),
+            Tensor::I64(tensor) => get_item(py, tensor, i),
+            Tensor::U8(tensor) => get_item(py, tensor, i),
+            Tensor::U16(tensor) => get_item(py, tensor, i),
+            Tensor::U32(tensor) => get_item(py, tensor, i),
+            Tensor::U64(tensor) => get_item(py, tensor, i),
             Tensor::Bit(tensor) => todo!(),
             Tensor::Key(tensor) => todo!(),
             Tensor::Pauli(tensor) => todo!(),
@@ -285,11 +291,7 @@ impl PyTensor {
     }
 }
 
-fn get_numeric<'py, T>(
-    py: Python<'py>,
-    tensor: &ArcArrayD<T>,
-    i: isize,
-) -> PyResult<Bound<'py, PyAny>>
+fn get_item<'py, T>(py: Python<'py>, tensor: &ArcArrayD<T>, i: isize) -> PyResult<Bound<'py, PyAny>>
 where
     T: Clone + IntoPyObject<'py>,
     ArcArrayD<T>: Into<Tensor>,
@@ -304,8 +306,32 @@ where
         PyIndexError::new_err(message)
     })?;
 
-    let item = get_outer_item_py(py, tensor, i)?.expect("already checked bounds");
+    let item = get_outer(py, tensor, i)?.expect("already checked bounds");
     Ok(item)
+}
+
+fn get_item_bit<'py, T>(
+    py: Python<'py>,
+    tensor: &BitTensor,
+    i: isize,
+) -> PyResult<Bound<'py, PyAny>>
+where
+    T: Clone + IntoPyObject<'py>,
+    ArcArrayD<T>: Into<Tensor>,
+{
+    // this is a bug in the scalar case
+    let len = get_outer_len(tensor.data()).ok_or_else(|| {
+        let message = "tensor has 0 dimensions";
+        PyTypeError::new_err(message)
+    })?;
+
+    let i = map_python_index(len, i).ok_or_else(|| {
+        let message = format!("index {i} out of bounds");
+        PyIndexError::new_err(message)
+    })?;
+
+    let bit = get_outer_bit(py, tensor, i)?.expect("already checked bounds");
+    Ok(bit)
 }
 
 fn map_python_index(len: usize, i: isize) -> Option<usize> {
@@ -332,26 +358,26 @@ impl PyTensorIter {
         self.next += 1;
 
         match &self.tensor {
-            Tensor::C64(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::C128(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::F32(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::F64(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::I8(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::I16(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::I32(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::I64(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::U8(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::U16(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::U32(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::U64(tensor) => get_outer_item_py(py, tensor, i),
-            Tensor::Bit(tensor) => todo!(),
+            Tensor::C64(tensor) => get_outer(py, tensor, i),
+            Tensor::C128(tensor) => get_outer(py, tensor, i),
+            Tensor::F32(tensor) => get_outer(py, tensor, i),
+            Tensor::F64(tensor) => get_outer(py, tensor, i),
+            Tensor::I8(tensor) => get_outer(py, tensor, i),
+            Tensor::I16(tensor) => get_outer(py, tensor, i),
+            Tensor::I32(tensor) => get_outer(py, tensor, i),
+            Tensor::I64(tensor) => get_outer(py, tensor, i),
+            Tensor::U8(tensor) => get_outer(py, tensor, i),
+            Tensor::U16(tensor) => get_outer(py, tensor, i),
+            Tensor::U32(tensor) => get_outer(py, tensor, i),
+            Tensor::U64(tensor) => get_outer(py, tensor, i),
+            Tensor::Bit(tensor) => get_outer_bit(py, tensor, i),
             Tensor::Key(tensor) => todo!(),
             Tensor::Pauli(tensor) => todo!(),
         }
     }
 }
 
-fn get_outer_item_py<'py, T>(
+fn get_outer<'py, T>(
     py: Python<'py>,
     tensor: &ArcArrayD<T>,
     i: usize,
@@ -360,39 +386,63 @@ where
     T: Clone + IntoPyObject<'py>,
     ArcArrayD<T>: Into<Tensor>,
 {
-    match get_outer_item(tensor, i) {
-        Some(Item::Scalar(scalar)) => {
-            let object = scalar.into_bound_py_any(py)?;
-            Ok(Some(object))
-        }
-        Some(Item::Tensor(tensor)) => {
-            let tensor = PyTensor(tensor.into());
-            let object = tensor.into_bound_py_any(py)?;
-            Ok(Some(object))
-        }
-        None => Ok(None),
+    match tensor.ndim() {
+        0 => Ok(None),
+        1 => tensor
+            .get(i)
+            .cloned()
+            .map(|scalar| scalar.into_bound_py_any(py))
+            .transpose(),
+        2.. => get_outer_axis(tensor, i)
+            .map(|tensor| PyTensor(tensor.into()).into_bound_py_any(py))
+            .transpose(),
     }
 }
 
-enum Item<T> {
-    Scalar(T),
-    Tensor(ArcArrayD<T>),
+fn get_outer_bit<'py>(
+    py: Python<'py>,
+    tensor: &BitTensor,
+    i: usize,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let data = tensor.data();
+
+    match data.ndim() {
+        1 if i < tensor.num_bits() => data
+            .get(i / 8)
+            .map(|bits| {
+                let bit = (bits >> i) & 1 > 0;
+                bit.into_bound_py_any(py)
+            })
+            .transpose(),
+        2.. => get_outer_axis(data, i)
+            .map(|tensor| PyTensor(tensor.into()).into_bound_py_any(py))
+            .transpose(),
+        _ => Ok(None),
+    }
 }
 
-fn get_outer_item<T: Clone>(tensor: &ArcArrayD<T>, i: usize) -> Option<Item<T>> {
-    let in_bounds = || i < get_outer_len(tensor).expect("has 2+ dimensions");
-
-    match tensor.ndim() {
-        1 => tensor.get(i).cloned().map(Item::Scalar),
-        2.. if in_bounds() => {
-            let mut inner = tensor.clone();
-            inner.index_axis_inplace(Axis(0), i);
-            Some(Item::Tensor(inner))
-        }
-        _ => None,
+fn get_outer_axis<T>(tensor: &ArcArrayD<T>, i: usize) -> Option<ArcArrayD<T>> {
+    if i < get_outer_len(tensor).unwrap_or_default() {
+        let mut axis = tensor.clone();
+        axis.index_axis_inplace(Axis(0), i);
+        Some(axis)
+    } else {
+        None
     }
 }
 
 fn get_outer_len<T>(tensor: &ArcArrayD<T>) -> Option<usize> {
     tensor.shape().first().copied()
 }
+
+#[pyclass(frozen, eq, name = "BitTensor")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyBitTensor(BitTensor);
+
+#[pyclass(frozen, eq, name = "PauliTensor")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyPauliTensor(PauliTensor);
+
+#[pyclass(frozen, eq, name = "KeyTensor")]
+#[derive(Debug, Clone, PartialEq)]
+pub struct PyKeyTensor(KeyTensor);

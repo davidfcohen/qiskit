@@ -97,6 +97,10 @@ impl BitTensor {
         Ok(pack(bits, shape.to_vec()))
     }
 
+    pub fn data(&self) -> &ArcArrayD<u8> {
+        &self.data
+    }
+
     /// Return this tensor's bits in row-major order, one `bool` per element.
     pub fn to_bool_vec(&self) -> Vec<bool> {
         let num_bits = self.num_bits();
