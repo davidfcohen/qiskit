@@ -426,24 +426,56 @@ fn get_boolean<'py>(
 fn get_boolean_axis(tensor: &BitTensor, i: usize) -> Option<BitTensor> {
     if i < tensor.shape().first().copied().unwrap_or_default() {
         let mut axis = tensor.clone();
-        axis.descend_inplace(i);
+        axis.index_inplace(i);
         Some(axis)
     } else {
         None
     }
 }
 
-fn get_pauli<'py>(
-    py: Python<'py>,
-    tensor: &KeyTensor,
-    i: usize,
-) -> PyResult<Option<Bound<'py, PyAny>>> {
-    todo!()
-}
-
 #[pyclass(frozen, eq, name = "BitTensor")]
 #[derive(Debug, Clone, PartialEq)]
 pub struct PyBitTensor(BitTensor);
+
+impl PyBitTensor {
+    pub fn inner(&self) -> &BitTensor {
+        &self.0
+    }
+}
+
+#[pymethods]
+impl PyBitTensor {
+    #[new]
+    pub fn new(data: Vec<bool>, shape: Vec<usize>) -> PyResult<Self> {
+        let inner = BitTensor::from_bools(data, &shape)?;
+        Ok(Self(inner))
+    }
+
+    pub fn to_list(&self) -> Vec<bool> {
+        self.inner().to_bool_vec()
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.inner().as_bytes().to_vec()
+    }
+
+    pub fn shape(&self) -> Vec<usize> {
+        self.inner().shape().to_vec()
+    }
+
+    pub fn num_bits(&self) -> usize {
+        self.inner().num_bits()
+    }
+
+    pub fn bytes_per_row(&self) -> usize {
+        self.inner().bytes_per_row()
+    }
+
+    pub fn broadcast(&self, shape: Vec<usize>) -> PyResult<Self> {
+        let tensor = self.inner().broadcast_to(&shape)?;
+        Ok(Self(tensor))
+    }
+}
 
 #[pyclass(frozen, eq, name = "PauliTensor")]
 #[derive(Debug, Clone, PartialEq)]

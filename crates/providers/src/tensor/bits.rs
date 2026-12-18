@@ -97,11 +97,11 @@ impl BitTensor {
         Ok(pack(bits, shape.to_vec()))
     }
 
-    pub fn data(&self) -> &ArcArrayD<u8> {
+    pub(crate) fn data(&self) -> &ArcArrayD<u8> {
         &self.data
     }
 
-    pub fn descend_inplace(&mut self, index: usize) {
+    pub(crate) fn index_inplace(&mut self, index: usize) {
         self.data.index_axis_inplace(Axis(0), index);
         self.shape.remove(0);
     }
