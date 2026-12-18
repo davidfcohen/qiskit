@@ -14,7 +14,7 @@
 
 use std::iter::repeat_n;
 
-use ndarray::{ArcArrayD, ArrayD, IxDyn};
+use ndarray::{ArcArrayD, ArrayD, Axis, IxDyn};
 
 use super::TensorError;
 use super::broadcast::broadcast_shape;
@@ -101,9 +101,9 @@ impl BitTensor {
         &self.data
     }
 
-    pub fn from_data(data: ArcArrayD<u8>) -> Self {
-        let shape = data.shape().to_vec();
-        Self { data, shape }
+    pub fn descend_inplace(&mut self, index: usize) {
+        self.data.index_axis_inplace(Axis(0), index);
+        self.shape.remove(0);
     }
 
     /// Return this tensor's bits in row-major order, one `bool` per element.
