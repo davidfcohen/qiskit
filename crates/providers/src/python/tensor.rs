@@ -1,5 +1,4 @@
-use hashbrown::HashMap;
-use ndarray::{ArcArrayD, Axis, s};
+use ndarray::{ArcArrayD, Axis};
 use pyo3::{
     IntoPyObjectExt,
     exceptions::{PyIndexError, PyTypeError, PyValueError},
