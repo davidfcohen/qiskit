@@ -33,6 +33,7 @@ pub mod program;
 pub mod randomization;
 pub mod render;
 pub mod tensor;
+pub mod tensor2;
 
 #[cfg(feature = "py")]
 pub mod python;
