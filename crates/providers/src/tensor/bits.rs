@@ -101,8 +101,8 @@ impl BitTensor {
         &self.data
     }
 
-    pub(crate) fn index_inplace(&mut self, index: usize) {
-        self.data.index_axis_inplace(Axis(0), index);
+    pub(crate) fn index_inplace(&mut self, i: usize) {
+        self.data.index_axis_inplace(Axis(0), i);
         self.shape.remove(0);
     }
 

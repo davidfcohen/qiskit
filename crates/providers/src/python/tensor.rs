@@ -1,4 +1,5 @@
-use ndarray::{ArcArrayD, Axis};
+use hashbrown::HashMap;
+use ndarray::{ArcArrayD, Axis, s};
 use pyo3::{
     IntoPyObjectExt,
     exceptions::{PyIndexError, PyTypeError, PyValueError},
@@ -266,20 +267,20 @@ impl PyTensor {
             .ok_or_else(|| PyIndexError::new_err(format!("index {i} out of bounds")))?;
 
         let item = match &self.inner() {
-            Tensor::C64(tensor) => get_numeric(py, tensor, i),
-            Tensor::C128(tensor) => get_numeric(py, tensor, i),
-            Tensor::F32(tensor) => get_numeric(py, tensor, i),
-            Tensor::F64(tensor) => get_numeric(py, tensor, i),
-            Tensor::I8(tensor) => get_numeric(py, tensor, i),
-            Tensor::I16(tensor) => get_numeric(py, tensor, i),
-            Tensor::I32(tensor) => get_numeric(py, tensor, i),
-            Tensor::I64(tensor) => get_numeric(py, tensor, i),
-            Tensor::U8(tensor) => get_numeric(py, tensor, i),
-            Tensor::U16(tensor) => get_numeric(py, tensor, i),
-            Tensor::U32(tensor) => get_numeric(py, tensor, i),
-            Tensor::U64(tensor) => get_numeric(py, tensor, i),
-            Tensor::Bit(tensor) => get_boolean(py, tensor, i),
-            Tensor::Key(tensor) => todo!(),
+            Tensor::C64(tensor) => get_item(py, tensor, i),
+            Tensor::C128(tensor) => get_item(py, tensor, i),
+            Tensor::F32(tensor) => get_item(py, tensor, i),
+            Tensor::F64(tensor) => get_item(py, tensor, i),
+            Tensor::I8(tensor) => get_item(py, tensor, i),
+            Tensor::I16(tensor) => get_item(py, tensor, i),
+            Tensor::I32(tensor) => get_item(py, tensor, i),
+            Tensor::I64(tensor) => get_item(py, tensor, i),
+            Tensor::U8(tensor) => get_item(py, tensor, i),
+            Tensor::U16(tensor) => get_item(py, tensor, i),
+            Tensor::U32(tensor) => get_item(py, tensor, i),
+            Tensor::U64(tensor) => get_item(py, tensor, i),
+            Tensor::Bit(tensor) => get_bit(py, tensor, i),
+            Tensor::Key(tensor) => get_key(py, tensor, i),
             Tensor::Pauli(tensor) => todo!(),
         }?;
 
@@ -351,26 +352,26 @@ impl PyTensorIter {
         self.next += 1;
 
         match &self.tensor {
-            Tensor::C64(tensor) => get_numeric(py, tensor, i),
-            Tensor::C128(tensor) => get_numeric(py, tensor, i),
-            Tensor::F32(tensor) => get_numeric(py, tensor, i),
-            Tensor::F64(tensor) => get_numeric(py, tensor, i),
-            Tensor::I8(tensor) => get_numeric(py, tensor, i),
-            Tensor::I16(tensor) => get_numeric(py, tensor, i),
-            Tensor::I32(tensor) => get_numeric(py, tensor, i),
-            Tensor::I64(tensor) => get_numeric(py, tensor, i),
-            Tensor::U8(tensor) => get_numeric(py, tensor, i),
-            Tensor::U16(tensor) => get_numeric(py, tensor, i),
-            Tensor::U32(tensor) => get_numeric(py, tensor, i),
-            Tensor::U64(tensor) => get_numeric(py, tensor, i),
-            Tensor::Bit(tensor) => get_boolean(py, tensor, i),
-            Tensor::Key(tensor) => todo!(),
+            Tensor::C64(tensor) => get_item(py, tensor, i),
+            Tensor::C128(tensor) => get_item(py, tensor, i),
+            Tensor::F32(tensor) => get_item(py, tensor, i),
+            Tensor::F64(tensor) => get_item(py, tensor, i),
+            Tensor::I8(tensor) => get_item(py, tensor, i),
+            Tensor::I16(tensor) => get_item(py, tensor, i),
+            Tensor::I32(tensor) => get_item(py, tensor, i),
+            Tensor::I64(tensor) => get_item(py, tensor, i),
+            Tensor::U8(tensor) => get_item(py, tensor, i),
+            Tensor::U16(tensor) => get_item(py, tensor, i),
+            Tensor::U32(tensor) => get_item(py, tensor, i),
+            Tensor::U64(tensor) => get_item(py, tensor, i),
+            Tensor::Bit(tensor) => get_bit(py, tensor, i),
+            Tensor::Key(tensor) => get_key(py, tensor, i),
             Tensor::Pauli(tensor) => todo!(),
         }
     }
 }
 
-fn get_numeric<'py, T>(
+fn get_item<'py, T>(
     py: Python<'py>,
     tensor: &ArcArrayD<T>,
     i: usize,
@@ -383,16 +384,16 @@ where
         1 => tensor
             .get(i)
             .cloned()
-            .map(|scalar| scalar.into_bound_py_any(py))
+            .map(|s| s.into_bound_py_any(py))
             .transpose(),
-        2.. => get_numeric_axis(tensor, i)
-            .map(|tensor| PyTensor(tensor.into()).into_bound_py_any(py))
+        2.. => get_item_axis(tensor, i)
+            .map(|t| PyTensor(t.into()).into_bound_py_any(py))
             .transpose(),
         _ => Ok(None),
     }
 }
 
-fn get_numeric_axis<T>(tensor: &ArcArrayD<T>, i: usize) -> Option<ArcArrayD<T>> {
+fn get_item_axis<T>(tensor: &ArcArrayD<T>, i: usize) -> Option<ArcArrayD<T>> {
     if i < tensor.shape().first().copied().unwrap_or_default() {
         let mut axis = tensor.clone();
         axis.index_axis_inplace(Axis(0), i);
@@ -402,7 +403,7 @@ fn get_numeric_axis<T>(tensor: &ArcArrayD<T>, i: usize) -> Option<ArcArrayD<T>> 
     }
 }
 
-fn get_boolean<'py>(
+fn get_bit<'py>(
     py: Python<'py>,
     tensor: &BitTensor,
     i: usize,
@@ -416,14 +417,49 @@ fn get_boolean<'py>(
                 bit.into_bound_py_any(py)
             })
             .transpose(),
-        2.. => get_boolean_axis(tensor, i)
-            .map(|tensor| PyTensor(Tensor::Bit(tensor)).into_bound_py_any(py))
+        2.. => get_bit_axis(tensor, i)
+            .map(|t| PyTensor(Tensor::Bit(t)).into_bound_py_any(py))
             .transpose(),
         _ => Ok(None),
     }
 }
 
-fn get_boolean_axis(tensor: &BitTensor, i: usize) -> Option<BitTensor> {
+fn get_bit_axis(tensor: &BitTensor, i: usize) -> Option<BitTensor> {
+    if i < tensor.shape().first().copied().unwrap_or_default() {
+        let mut axis = tensor.clone();
+        axis.index_inplace(i);
+        Some(axis)
+    } else {
+        None
+    }
+}
+
+fn get_key<'py>(
+    py: Python<'py>,
+    tensor: &KeyTensor,
+    i: usize,
+) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let words = tensor.words();
+    let width = tensor.kind().block_words();
+
+    match words.ndim() {
+        1 if i * width < words.len() => {
+            let mut key = Vec::new();
+            for i in i..i + width {
+                let word = words.get(i).expect("already checked bounds");
+                key.push(word)
+            }
+            let key = key.into_bound_py_any(py)?;
+            Ok(Some(key))
+        }
+        2.. => get_key_axis(tensor, i)
+            .map(|t| PyTensor(Tensor::Key(t)).into_bound_py_any(py))
+            .transpose(),
+        _ => Ok(None),
+    }
+}
+
+fn get_key_axis(tensor: &KeyTensor, i: usize) -> Option<KeyTensor> {
     if i < tensor.shape().first().copied().unwrap_or_default() {
         let mut axis = tensor.clone();
         axis.index_inplace(i);
