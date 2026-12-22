@@ -1,10 +1,13 @@
-use std::{ops::Add, result};
+use std::{
+    ops::{Add, Mul, Sub},
+    result,
+};
 
-use ndarray::{ArcArrayD, Axis, ShapeError};
+use ndarray::{ArcArrayD, Axis, ShapeError, Zip};
 use num_complex::{Complex32, Complex64};
 use thiserror::Error;
 
-use seal::Sealed;
+use private::Sealed;
 
 pub type Result<T> = result::Result<T, TensorError>;
 
@@ -12,6 +15,8 @@ pub type Result<T> = result::Result<T, TensorError>;
 pub enum TensorError {
     #[error("shape error")]
     Shape(#[from] ShapeError),
+    #[error("shape not compatible with other")]
+    ShapeMismatch,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +36,12 @@ impl<T> Tensor<T> {
     pub fn shape(&self) -> &[usize] {
         self.data.shape()
     }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Entry<T> {
+    Scalar(T),
+    Tensor(Tensor<T>),
 }
 
 impl<T: Clone> Tensor<T> {
@@ -58,50 +69,171 @@ impl<T: Clone> Tensor<T> {
     }
 }
 
-impl<T> Add for &Tensor<T>
-where
-    T: Clone + Add<T>,
-{
-    type Output = Self;
-
-    fn add(self, rhs: Self) -> Self::Output {
-        // There's some recusion error here.. Why?
-        // let data = (&self.data + &rhs.data).into_shared();
-        // Self { data }
-        todo!()
+impl<T: Copy + Add<Output = T>> Tensor<T> {
+    pub fn broadcast_add(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a + b)
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Entry<T> {
-    Scalar(T),
-    Tensor(Tensor<T>),
+impl<T: Copy + Sub<Output = T>> Tensor<T> {
+    pub fn broadcast_sub(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a - b)
+    }
 }
 
-impl Sealed for Complex64 {}
+impl<T: Copy + Mul<Output = T>> Tensor<T> {
+    pub fn broadcast_mul(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a * b)
+    }
+}
 
-impl Sealed for Complex32 {}
+impl<T: Copy + Div<Output = T>> Tensor<T> {
+    pub fn broadcast_div(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a.div(b))
+    }
+}
 
-impl Sealed for f32 {}
+impl<T: Copy + Rem<Output = T>> Tensor<T> {
+    pub fn broadcast_rem(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a.rem(b))
+    }
+}
 
-impl Sealed for f64 {}
+fn broadcast_map<T, F>(a: &Tensor<T>, b: &Tensor<T>, f: F) -> Result<Tensor<T>>
+where
+    T: Clone,
+    F: FnMut(&T, &T) -> T,
+{
+    let shape = broadcast_shape(a.shape(), b.shape())?;
 
-impl Sealed for i8 {}
+    let a = a
+        .data
+        .broadcast(shape.clone())
+        .expect("computed shape is compatible");
 
-impl Sealed for i16 {}
+    let b = b
+        .data
+        .broadcast(shape)
+        .expect("computed shape is compatible");
 
-impl Sealed for i32 {}
+    let data = Zip::from(a).and(b).map_collect(f).into_shared();
+    Ok(Tensor { data })
+}
 
-impl Sealed for i64 {}
+fn broadcast_shape(a: &[usize], b: &[usize]) -> Result<Vec<usize>> {
+    align_axes(a, b, 1)
+        .map(|pair| match pair {
+            (x, y) if x == y => Ok(x),
+            (1, y) => Ok(y),
+            (x, 1) => Ok(x),
+            _ => Err(TensorError::ShapeMismatch),
+        })
+        .collect()
+}
+
+fn align_axes(a: &[usize], b: &[usize], pad: usize) -> impl Iterator<Item = (usize, usize)> {
+    let max_dim = a.len().max(b.len());
+    let (a_offset, b_offset) = (max_dim - a.len(), max_dim - b.len());
+    (0..max_dim).map(move |i| {
+        let a_axis = i.checked_sub(a_offset).map_or(pad, |j| a[j]);
+        let b_axis = i.checked_sub(b_offset).map_or(pad, |j| b[j]);
+        (a_axis, b_axis)
+    })
+}
+
+pub trait Div<Rhs = Self>: Sealed {
+    type Output;
+
+    fn div(self, rhs: Rhs) -> Self::Output;
+}
+
+pub trait Rem<Rhs = Self>: Sealed {
+    type Output;
+
+    fn rem(self, rhs: Self) -> Self::Output;
+}
+
+macro_rules! impl_div_or_zero {
+    ($t:ident) => {
+        impl Div for $t {
+            type Output = Self;
+
+            fn div(self, rhs: Self) -> Self::Output {
+                if rhs == 0 { 0 } else { self / rhs }
+            }
+        }
+
+        impl Rem for $t {
+            type Output = Self;
+
+            fn rem(self, rhs: Self) -> Self::Output {
+                if rhs == 0 { 0 } else { self % rhs }
+            }
+        }
+    };
+}
+
+impl_div_or_zero!(u8);
+impl_div_or_zero!(u16);
+impl_div_or_zero!(u32);
+impl_div_or_zero!(u64);
+impl_div_or_zero!(i8);
+impl_div_or_zero!(i16);
+impl_div_or_zero!(i32);
+impl_div_or_zero!(i64);
+
+macro_rules! impl_div_float {
+    ($t:ident) => {
+        impl Div for $t {
+            type Output = Self;
+
+            fn div(self, rhs: Self) -> Self::Output {
+                self / rhs
+            }
+        }
+
+        impl Rem for $t {
+            type Output = Self;
+
+            fn rem(self, rhs: Self) -> Self::Output {
+                self / rhs
+            }
+        }
+    };
+}
+
+impl_div_float!(f32);
+impl_div_float!(f64);
+
+impl Div for Complex32 {
+    type Output = Self;
+
+    fn div(self, rhs: Self) -> Self::Output {
+        self / rhs
+    }
+}
+
+impl Div for Complex64 {
+    type Output = Self;
+
+    fn div(self, rhs: Self) -> Self::Output {
+        self / rhs
+    }
+}
 
 impl Sealed for u8 {}
-
 impl Sealed for u16 {}
-
 impl Sealed for u32 {}
-
 impl Sealed for u64 {}
+impl Sealed for i8 {}
+impl Sealed for i16 {}
+impl Sealed for i32 {}
+impl Sealed for i64 {}
+impl Sealed for f32 {}
+impl Sealed for f64 {}
+impl Sealed for Complex32 {}
+impl Sealed for Complex64 {}
 
-mod seal {
+mod private {
     pub trait Sealed {}
 }

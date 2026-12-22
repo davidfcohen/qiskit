@@ -34,6 +34,7 @@ pub mod python;
 pub mod randomization;
 pub mod render;
 pub mod tensor;
+pub mod tensor2;
 
 pub use data_tree::{
     ArityMismatch, DataTree, InvalidName, MAX_NAME_LEN, PathEntry, TreeMatchError,
