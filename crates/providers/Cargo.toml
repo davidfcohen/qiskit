@@ -9,6 +9,7 @@ license.workspace = true
 name = "qiskit_providers"
 
 [dependencies]
+dyn-clone.workspace = true
 enumflags2.workspace = true
 num-complex.workspace = true
 rand.workspace = true
@@ -17,7 +18,6 @@ rustworkx-core.workspace = true
 thiserror.workspace = true
 qiskit-circuit.workspace = true
 qiskit-util.workspace = true
-numpy.workspace = true
 
 [dev-dependencies]
 num-traits.workspace = true

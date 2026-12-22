@@ -14,7 +14,7 @@
 
 use std::iter::repeat_n;
 
-use ndarray::{ArcArrayD, ArrayD, Axis, IxDyn};
+use ndarray::{ArcArrayD, ArrayD, IxDyn};
 
 use super::TensorError;
 use super::broadcast::broadcast_shape;
@@ -69,7 +69,7 @@ fn final_byte_mask(num_bits: usize) -> Option<u8> {
 /// `num_bits` are padding, and are zero. Rows follow one another in row-major order of the
 /// leading axes, each starting on a byte boundary. A zero-dimensional tensor is one row of one
 /// bit.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BitTensor {
     data: ArcArrayD<u8>,
     /// Store the entire logical shape so that `shape()` is not an allocation.
@@ -95,15 +95,6 @@ impl BitTensor {
             });
         }
         Ok(pack(bits, shape.to_vec()))
-    }
-
-    pub(crate) fn data(&self) -> &ArcArrayD<u8> {
-        &self.data
-    }
-
-    pub(crate) fn index_inplace(&mut self, i: usize) {
-        self.data.index_axis_inplace(Axis(0), i);
-        self.shape.remove(0);
     }
 
     /// Return this tensor's bits in row-major order, one `bool` per element.

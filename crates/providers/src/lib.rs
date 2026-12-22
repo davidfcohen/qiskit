@@ -1,4 +1,3 @@
-#![deny(unsafe_code)]
 // This code is part of Qiskit.
 //
 // (C) Copyright IBM 2026
@@ -30,13 +29,11 @@
 pub mod data_tree;
 pub mod ops;
 pub mod program;
+#[cfg(feature = "py")]
+pub mod python;
 pub mod randomization;
 pub mod render;
 pub mod tensor;
-pub mod tensor2;
-
-#[cfg(feature = "py")]
-pub mod python;
 
 pub use data_tree::{
     ArityMismatch, DataTree, InvalidName, MAX_NAME_LEN, PathEntry, TreeMatchError,

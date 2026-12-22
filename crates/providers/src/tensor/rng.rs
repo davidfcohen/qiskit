@@ -14,7 +14,7 @@
 
 use std::fmt;
 
-use ndarray::{ArcArrayD, Axis, IxDyn};
+use ndarray::{ArcArrayD, IxDyn};
 
 use super::TensorError;
 
@@ -133,10 +133,6 @@ impl KeyTensor {
             kind: self.kind,
             words: view.to_owned().into_shared(),
         })
-    }
-
-    pub(crate) fn index_inplace(&mut self, i: usize) {
-        self.words.index_axis_inplace(Axis(0), i);
     }
 }
 
