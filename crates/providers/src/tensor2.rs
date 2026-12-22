@@ -1,5 +1,5 @@
 use std::{
-    ops::{Add, Mul, Sub},
+    ops::{Add, BitAnd, BitOr, BitXor, Mul, Sub},
     result,
 };
 
@@ -7,16 +7,14 @@ use ndarray::{ArcArrayD, Axis, ShapeError, Zip};
 use num_complex::{Complex32, Complex64};
 use thiserror::Error;
 
-use private::Sealed;
-
 pub type Result<T> = result::Result<T, TensorError>;
 
 #[derive(Debug, Error)]
 pub enum TensorError {
     #[error("shape error")]
     Shape(#[from] ShapeError),
-    #[error("shape not compatible with other")]
-    ShapeMismatch,
+    #[error("shapes not compatible for broadcast")]
+    Broadcast,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,7 +22,7 @@ pub struct Tensor<T> {
     data: ArcArrayD<T>,
 }
 
-impl<T: Sealed> Tensor<T> {
+impl<T: Value> Tensor<T> {
     pub fn new(values: impl IntoIterator<Item = T>, shape: &[usize]) -> Result<Self> {
         let values = values.into_iter().collect();
         let data = ArcArrayD::from_shape_vec(shape, values)?;
@@ -62,7 +60,7 @@ impl<T: Clone> Tensor<T> {
 
     pub fn cast<U>(&self) -> Tensor<U>
     where
-        U: Sealed + Clone + From<T>,
+        U: Value + Clone + From<T>,
     {
         let values = self.data.iter().cloned().map(U::from);
         Tensor::new(values, self.shape()).expect("values fit shape")
@@ -99,6 +97,24 @@ impl<T: Copy + Rem<Output = T>> Tensor<T> {
     }
 }
 
+impl<T: Copy + BitAnd<Output = T>> Tensor<T> {
+    pub fn broadcast_and(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a & b)
+    }
+}
+
+impl<T: Copy + BitXor<Output = T>> Tensor<T> {
+    pub fn broadcast_xor(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a ^ b)
+    }
+}
+
+impl<T: Copy + BitOr<Output = T>> Tensor<T> {
+    pub fn broadcast_or(&self, rhs: &Self) -> Result<Self> {
+        broadcast_map(self, rhs, |&a, &b| a | b)
+    }
+}
+
 fn broadcast_map<T, F>(a: &Tensor<T>, b: &Tensor<T>, f: F) -> Result<Tensor<T>>
 where
     T: Clone,
@@ -126,7 +142,7 @@ fn broadcast_shape(a: &[usize], b: &[usize]) -> Result<Vec<usize>> {
             (x, y) if x == y => Ok(x),
             (1, y) => Ok(y),
             (x, 1) => Ok(x),
-            _ => Err(TensorError::ShapeMismatch),
+            _ => Err(TensorError::Broadcast),
         })
         .collect()
 }
@@ -141,13 +157,13 @@ fn align_axes(a: &[usize], b: &[usize], pad: usize) -> impl Iterator<Item = (usi
     })
 }
 
-pub trait Div<Rhs = Self>: Sealed {
+pub trait Div<Rhs = Self>: Value {
     type Output;
 
     fn div(self, rhs: Rhs) -> Self::Output;
 }
 
-pub trait Rem<Rhs = Self>: Sealed {
+pub trait Rem<Rhs = Self>: Value {
     type Output;
 
     fn rem(self, rhs: Self) -> Self::Output;
@@ -221,19 +237,34 @@ impl Div for Complex64 {
     }
 }
 
-impl Sealed for u8 {}
-impl Sealed for u16 {}
-impl Sealed for u32 {}
-impl Sealed for u64 {}
-impl Sealed for i8 {}
-impl Sealed for i16 {}
-impl Sealed for i32 {}
-impl Sealed for i64 {}
-impl Sealed for f32 {}
-impl Sealed for f64 {}
-impl Sealed for Complex32 {}
-impl Sealed for Complex64 {}
+pub trait Value: seal::Sealed {}
 
-mod private {
+impl Value for u8 {}
+impl Value for u16 {}
+impl Value for u32 {}
+impl Value for u64 {}
+impl Value for i8 {}
+impl Value for i16 {}
+impl Value for i32 {}
+impl Value for i64 {}
+impl Value for f32 {}
+impl Value for f64 {}
+impl Value for Complex32 {}
+impl Value for Complex64 {}
+
+impl seal::Sealed for u8 {}
+impl seal::Sealed for u16 {}
+impl seal::Sealed for u32 {}
+impl seal::Sealed for u64 {}
+impl seal::Sealed for i8 {}
+impl seal::Sealed for i16 {}
+impl seal::Sealed for i32 {}
+impl seal::Sealed for i64 {}
+impl seal::Sealed for f32 {}
+impl seal::Sealed for f64 {}
+impl seal::Sealed for Complex32 {}
+impl seal::Sealed for Complex64 {}
+
+mod seal {
     pub trait Sealed {}
 }
